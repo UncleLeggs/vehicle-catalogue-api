@@ -10,6 +10,22 @@ import {
 } from '../src/export/xlsx.ts';
 import { crc32, dosDateTime, zip } from '../src/export/zip.ts';
 import { FIELDS } from '../src/fields.ts';
+
+/** Whether an external CLI tool is on PATH. These tests use `unzip`/`xmllint`
+ *  as independent oracles; when they are absent (a bare clone, some CI images)
+ *  the test skips rather than failing on ENOENT. CI installs both so they run.
+ *  Only a missing binary (ENOENT) counts as "not available" -- a nonzero probe
+ *  exit still means the tool is there. */
+function have(cmd: string, args: string[]): boolean {
+  try {
+    execFileSync(cmd, args, { stdio: 'ignore' });
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code !== 'ENOENT';
+  }
+}
+const HAVE_UNZIP = have('unzip', ['-v']);
+const HAVE_XMLLINT = have('xmllint', ['--version']);
 import type { ListingRecord } from '../src/fields.ts';
 
 test('column references continue past Z', () => {
@@ -141,7 +157,8 @@ test('a sheet name Excel would reject is made safe', () => {
   assert.equal(safeSheetName('x'.repeat(40)).length, 31);
 });
 
-test('the workbook is a valid zip holding the six required parts', () => {
+test('the workbook is a valid zip holding the six required parts', (t) => {
+  if (!HAVE_UNZIP) return t.skip('unzip not available');
   const buf = buildXlsx([{ id: 1, make: 'Indian', priceEur: 19890 }], { sheetName: 'moto' });
   assert.equal(buf.subarray(0, 2).toString(), 'PK');
 
@@ -162,7 +179,8 @@ test('the workbook is a valid zip holding the six required parts', () => {
   assert.match(tested, /No errors detected/);
 });
 
-test('every part of the workbook is well-formed XML', () => {
+test('every part of the workbook is well-formed XML', (t) => {
+  if (!HAVE_UNZIP || !HAVE_XMLLINT) return t.skip('unzip/xmllint not available');
   const buf = buildXlsx([{ id: 1, description: 'café & <b>bold</b>\u0000' }]);
   const dir = mkdtempSync(join(tmpdir(), 'luxauto-xml-'));
   const file = join(dir, 'out.xlsx');
@@ -176,7 +194,8 @@ test('every part of the workbook is well-formed XML', () => {
   }
 });
 
-test('an empty export is still a valid workbook', () => {
+test('an empty export is still a valid workbook', (t) => {
+  if (!HAVE_UNZIP) return t.skip('unzip not available');
   // The case a failed crawl produces. It must open and show headers, not
   // error.
   const buf = buildXlsx([]);
