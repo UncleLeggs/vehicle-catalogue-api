@@ -4,7 +4,12 @@
  * They are reachable only through the dedicated, rate-limited reveal endpoint
  * (toContact below). The list projection is deliberately lean so a bulk crawl
  * of the catalogue yields no personal data and no more than the UI needs.
+ *
+ * The DTO return types come from @luxauto/shared, so the server and the web
+ * client are held to the same contract by the compiler.
  */
+
+import type { ListingItem, ListingDetail, ContactResponse } from '@luxauto/shared';
 
 export interface DbListing {
   id: number;
@@ -49,7 +54,7 @@ export interface DbListing {
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
 /** Lean card for search results. No contact data, ever. */
-export function toListItem(r: DbListing) {
+export function toListItem(r: DbListing): ListingItem {
   return {
     id: r.id,
     url: r.url,
@@ -76,7 +81,7 @@ export function toListItem(r: DbListing) {
 }
 
 /** Full detail. Richer specs and media, still no phone/website. */
-export function toDetail(r: DbListing) {
+export function toDetail(r: DbListing): ListingDetail {
   return {
     ...toListItem(r),
     specification: r.specification,
@@ -94,22 +99,6 @@ export function toDetail(r: DbListing) {
     sellerName: r.seller_type === 'professional' ? r.garage_name : null,
     scrapedAt: iso(r.scraped_at),
   };
-}
-
-export interface ContactChannel {
-  channel: 'direct' | 'relay' | 'phone_proxy';
-  available: boolean;
-  reason: string;
-  modeled?: boolean;
-  phone?: string | null;
-  website?: string | null;
-  endpoint?: string;
-}
-
-export interface ContactResponse {
-  sellerType: 'professional' | 'private';
-  name: string | null;
-  options: ContactChannel[];
 }
 
 /**

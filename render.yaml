@@ -19,10 +19,13 @@ services:
     name: luxauto-api
     runtime: docker
     plan: free
-    dockerfilePath: ./server/Dockerfile
-    dockerContext: ./server
-    # Migrate + seed the synthetic sample, then start. Migrations are
-    # idempotent; the seed reloads the small sample on each boot.
+    # Root-context multi-stage build: compiles the React client, then runs the
+    # API (which also serves that client at /). See ./Dockerfile.
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # The image's workdir is /app/server, so these run there. Migrate + seed the
+    # synthetic sample, then start. Migrations are idempotent; the seed reloads
+    # the small sample on each boot.
     dockerCommand: sh -c "npm run db:migrate && npm run db:seed && npm start"
     healthCheckPath: /health
     envVars:

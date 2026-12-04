@@ -28,6 +28,15 @@ export const helmetOptions: FastifyHelmetOptions = {
 /** Permissions-Policy isn't a helmet default; set it explicitly to match prod. */
 export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=()';
 
+/** Relaxed CSP for Swagger UI (/docs): it ships its own inline scripts/styles. */
+export const DOCS_CSP =
+  "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:";
+
+/** Relaxed CSP for the demo app (/): same-origin assets + fetch to the API.
+ *  Still far tighter than a typical SPA -- no third-party origins at all. */
+export const UI_CSP =
+  "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'";
+
 /** Attributes for every Set-Cookie we issue (SECURITY.md F-5). */
 export const SECURE_COOKIE = {
   secure: true,

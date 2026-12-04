@@ -1,6 +1,8 @@
 node_modules/
 data/
 out/
+# Build artifacts (the web client is built in CI / the Docker image).
+dist/
 *.log
 .DS_Store
 .env

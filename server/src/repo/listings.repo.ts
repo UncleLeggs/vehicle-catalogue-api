@@ -4,6 +4,7 @@
 import { query } from '../db.ts';
 import type { DbListing } from '../mappers.ts';
 import type { SearchQuery } from '../schemas.ts';
+import type { Facets } from '@luxauto/shared';
 
 // Lean column list for search results: the heavy `description` and the full
 // image array are NOT fetched, and contact columns are nulled at the source --
@@ -133,14 +134,6 @@ export async function count(q: SearchQuery): Promise<number> {
     f.params,
   );
   return row?.n ?? 0;
-}
-
-export interface Facets {
-  total: number;
-  priceOnRequest: number;
-  byMake: { value: string; count: number }[];
-  byFuel: { value: string; count: number }[];
-  byTransaction: { value: string; count: number }[];
 }
 
 export async function facets(q: SearchQuery): Promise<Facets> {

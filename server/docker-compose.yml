@@ -1,6 +1,9 @@
-# One-command local stack: Postgres + the API, seeded with the synthetic
-# sample. `docker compose up --build` then hit http://localhost:8080/health.
+# One-command local stack: Postgres + the API (which also serves the built React
+# client at /). `docker compose up --build` then open http://localhost:8080/
+# (UI), /docs (Swagger) or /health.
 #
+# The image is the repo-root multi-stage Dockerfile, so the build context is the
+# parent directory (it needs web/ and shared/, not just server/).
 # Postgres is published on 5433 to avoid clashing with a local 5432.
 
 services:
@@ -21,7 +24,9 @@ services:
       - pgdata:/var/lib/postgresql/data
 
   api:
-    build: .
+    build:
+      context: ..
+      dockerfile: Dockerfile
     environment:
       DATABASE_URL: postgres://luxauto:luxauto@db:5432/luxauto
       HOST: 0.0.0.0

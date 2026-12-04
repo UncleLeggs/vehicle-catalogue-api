@@ -63,18 +63,18 @@ function fixture(overrides: Partial<DbListing> = {}): DbListing {
 const CONTACT_KEYS = ['phone', 'garagePhone', 'website', 'garageWebsite', 'email'];
 
 test('toListItem exposes no contact fields and only the first image', () => {
-  const item = toListItem(fixture()) as Record<string, unknown>;
+  const item = toListItem(fixture()) as unknown as Record<string, unknown>;
   for (const k of CONTACT_KEYS) assert.ok(!(k in item), `leaked ${k}`);
   assert.equal(item.thumbnail, 'a');
   assert.ok(!('description' in item), 'list item should not carry description');
 });
 
 test('toDetail carries specs but no phone/website; business name only for pros', () => {
-  const pro = toDetail(fixture()) as Record<string, unknown>;
+  const pro = toDetail(fixture()) as unknown as Record<string, unknown>;
   assert.ok(!('phone' in pro) && !('website' in pro) && !('garagePhone' in pro));
   assert.equal(pro.sellerName, 'Garage X');
   const priv = toDetail(fixture({ seller_type: 'private', garage_name: null, garage_phone: null, garage_website: null }));
-  assert.equal((priv as Record<string, unknown>).sellerName, null);
+  assert.equal((priv as unknown as Record<string, unknown>).sellerName, null);
 });
 
 test('toContact gives pros a direct number and private sellers two gated channels', () => {

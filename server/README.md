@@ -56,8 +56,16 @@ npm run check         # eslint + typecheck + unit & integration tests
 npm run db:explain    # EXPLAIN ANALYZE for the key queries
 ```
 
-CI runs the same gate (plus a Docker build) on every push and PR — see
+CI runs the same gate (plus the web client's typecheck/build and a Docker image
+build) on every push and PR — see
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
+
+> **Serving the web client.** In production the backend also serves the built
+> React client ([`../web`](../web)) at `/` via `@fastify/static` — the showcase
+> landing page. It looks for `web/dist` (override with `WEB_DIR`); when the
+> client hasn't been built (backend-only dev/CI), `/` returns a short hint
+> pointing at `/docs` instead. The JSON API stays locked down; CSP is relaxed
+> only for `/` and `/docs`.
 
 ---
 
@@ -67,19 +75,22 @@ The repo ships a Render Blueprint ([`../render.yaml`](../render.yaml)) for a
 one-click deploy:
 
 1. On [Render](https://render.com): **New → Blueprint**, connect this repo.
-2. Render provisions a free managed Postgres and the Dockerized API, runs the
-   migrations, and seeds the **synthetic** sample.
-3. Open the service URL — `/` redirects to the interactive **Swagger UI**, so a
-   reviewer can run live queries immediately.
+2. Render builds the root multi-stage [`../Dockerfile`](../Dockerfile) (which
+   compiles the React client and runs the API that serves it), provisions a free
+   managed Postgres, runs the migrations, and seeds the **synthetic** sample.
+3. Open the service URL — `/` serves the **React catalogue UI**; the interactive
+   **Swagger UI** is at `/docs`, so a reviewer can browse the demo and run live
+   queries immediately.
 
 The public demo deliberately serves **only synthetic data** — a public endpoint
 exposing real scraped dealer phone numbers would recreate the F-1 problem this
 project is about. Free-tier caveats: the service sleeps after ~15 min idle
 (~30s cold start) and the free database expires after 30 days.
 
-**Alternatives:** the image is a standard Dockerfile, so it also runs on Fly.io
-(`fly launch` + a Fly Postgres) or Google Cloud Run (with a Neon/Supabase
-Postgres) — anywhere that runs a container and hands it a `DATABASE_URL`.
+**Alternatives:** the root `Dockerfile` is a standard multi-stage build, so it
+also runs on Fly.io (`fly launch` + a Fly Postgres) or Google Cloud Run (with a
+Neon/Supabase Postgres) — anywhere that runs a container and hands it a
+`DATABASE_URL` (set `HOST=0.0.0.0` so it binds the published port).
 
 ---
 
@@ -193,21 +204,27 @@ See [`../SECURITY.md`](../SECURITY.md) F-1 for the full reasoning.
 
 ```
 server/
-  migrations/ 0001_schema.sql, 0002_indexes.sql  -- forward-only, tracked in schema_migrations
+  migrations/ 0001_schema.sql, 0002_indexes.sql, 0003_relay.sql  -- forward-only, tracked in schema_migrations
   src/
     config.ts db.ts coerce.ts                 -- env config, pg pool, pure coercion helpers
-    app.ts server.ts                          -- app wiring, security + OpenAPI, entry
+    app.ts server.ts                          -- app wiring, security + OpenAPI, serves web/dist
     security.ts schemas.ts mappers.ts         -- headers, validation, DTO projection
+    responses.ts                              -- response schemas (OpenAPI; serializer-safe)
     repo/listings.repo.ts                     -- all SQL (keyset, facets, filters)
     routes/                                   -- health, search, listing, makes
   scripts/    migrate.ts seed.ts explain.ts make-sample.ts
   test/       unit.test.ts  api.test.ts       -- pure units + Fastify-inject integration
-  eslint.config.js  docker-compose.yml  Dockerfile  .dockerignore
+  eslint.config.js  docker-compose.yml
 ```
 
+The DTO mappers (`mappers.ts`) and `responses.ts` are both annotated against the
+shared contract in [`../shared`](../shared), the same types the web client uses.
+The container image is the repo-root multi-stage [`../Dockerfile`](../Dockerfile)
+(it builds the web client, then runs this API serving it).
+
 CI (`../.github/workflows/ci.yml`) lints, typechecks, migrates, seeds and tests
-both the crawler and this backend against a real Postgres service, and builds
-the Docker image.
+both the crawler and this backend against a real Postgres service, typechecks and
+builds the web client, and builds the Docker image.
 
 ## Known limitations / next steps
 

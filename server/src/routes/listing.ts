@@ -3,6 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.ts';
 import { idParamsSchema, relayMessageBodySchema, type RelayMessageBody } from '../schemas.ts';
+import { detailResponse, contactResponse, relayResponse } from '../responses.ts';
 import { toDetail, toContact } from '../mappers.ts';
 import * as repo from '../repo/listings.repo.ts';
 
@@ -12,7 +13,7 @@ export default async function listing(app: FastifyInstance): Promise<void> {
   // Detail: rich specs and media, but NO contact fields (SECURITY.md F-1/F-2).
   app.get<{ Params: IdParams }>(
     '/v1/listings/:id',
-    { schema: { params: idParamsSchema } },
+    { schema: { params: idParamsSchema, response: detailResponse } },
     async (req, reply) => {
       const row = await repo.byId(req.params.id);
       if (!row || row.status !== 'Active') return reply.code(404).send({ error: 'Listing not found' });
@@ -27,7 +28,7 @@ export default async function listing(app: FastifyInstance): Promise<void> {
   app.get<{ Params: IdParams }>(
     '/v1/listings/:id/contact',
     {
-      schema: { params: idParamsSchema },
+      schema: { params: idParamsSchema, response: contactResponse },
       config: { rateLimit: { max: config.rateLimit.contact, timeWindow: '1 minute' } },
     },
     async (req, reply) => {
@@ -44,7 +45,7 @@ export default async function listing(app: FastifyInstance): Promise<void> {
   app.post<{ Params: IdParams; Body: RelayMessageBody }>(
     '/v1/listings/:id/contact/message',
     {
-      schema: { params: idParamsSchema, body: relayMessageBodySchema },
+      schema: { params: idParamsSchema, body: relayMessageBodySchema, response: relayResponse },
       config: { rateLimit: { max: config.rateLimit.contact, timeWindow: '1 minute' } },
     },
     async (req, reply) => {

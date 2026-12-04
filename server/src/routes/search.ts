@@ -4,6 +4,7 @@
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.ts';
 import { searchQuerySchema, type SearchQuery } from '../schemas.ts';
+import { searchResponse, facetsResponse, countResponse } from '../responses.ts';
 import { toListItem } from '../mappers.ts';
 import * as repo from '../repo/listings.repo.ts';
 
@@ -26,7 +27,7 @@ function sig(q: SearchQuery): string {
 export default async function search(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: SearchQuery }>(
     '/v1/listings',
-    { schema: { querystring: searchQuerySchema } },
+    { schema: { querystring: searchQuerySchema, response: searchResponse } },
     async (req, reply) => {
       const q = req.query;
       const result = await repo.search(q);
@@ -43,7 +44,7 @@ export default async function search(app: FastifyInstance): Promise<void> {
 
   app.get<{ Querystring: SearchQuery }>(
     '/v1/listings/facets',
-    { schema: { querystring: searchQuerySchema } },
+    { schema: { querystring: searchQuerySchema, response: facetsResponse } },
     async (req, reply) => {
       reply.header('Cache-Control', config.cacheControl);
       return memo(`facets:${sig(req.query)}`, () => repo.facets(req.query));
@@ -52,7 +53,7 @@ export default async function search(app: FastifyInstance): Promise<void> {
 
   app.get<{ Querystring: SearchQuery }>(
     '/v1/listings/count',
-    { schema: { querystring: searchQuerySchema } },
+    { schema: { querystring: searchQuerySchema, response: countResponse } },
     async (req, reply) => {
       reply.header('Cache-Control', config.cacheControl);
       const total = await memo(`count:${sig(req.query)}`, () => repo.count(req.query));

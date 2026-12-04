@@ -58,17 +58,38 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - run: npm ci
+      - run: npm ci               # resolves @luxauto/shared via file:../shared
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run db:migrate
       - run: npm run db:seed        # loads the committed synthetic sample
       - run: npm test
 
+  web:
+    name: Web client (typecheck + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci               # resolves @luxauto/shared via file:../shared
+      # Typecheck the shared contract itself, using the web app's TypeScript.
+      - run: npx tsc -p ../shared/tsconfig.json --noEmit
+      - run: npm run typecheck
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+
   docker:
-    name: Backend Docker image builds
+    name: Docker image builds (API + web client)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t luxauto-backend:ci ./server
+        run: docker build -t luxauto:ci .

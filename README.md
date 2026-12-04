@@ -86,14 +86,45 @@ src/
   export/           csv.ts, xlsx.ts, zip.ts, index.ts
 test/               node:test suite (XLSX/ZIP correctness, injection defenses)
 tsconfig.json       strict; noEmit (checked, not compiled — Node runs the .ts)
-server/             reference backend (see below)
+server/             reference backend — Fastify + PostgreSQL (see below)
+web/                reference web client — React + Vite (see below)
+shared/             @luxauto/shared — the API contract (types only)
+Dockerfile          multi-stage: builds the web client, runs the API serving both
+render.yaml         one-click deploy (Render Blueprint)
 ```
 
-## Reference backend (`server/`)
+## Reference app (`server/` + `web/` + `shared/`)
 
-A companion Fastify + PostgreSQL backend that serves this catalogue with
-optimized, index-backed queries (keyset pagination, GIN/trigram/full-text
-indexes, `EXPLAIN ANALYZE` evidence) and implements the hardening recommended
-in [`SECURITY.md`](SECURITY.md) — contact-data minimisation, rate limiting,
-strict input validation, and the full security-header set. Runs with one
-command on a committed synthetic sample. See [`server/README.md`](server/README.md).
+Beyond the crawler, the repo carries a small **reference implementation** of the
+marketplace this data belongs to — a three-package monorepo wired by one typed
+contract:
+
+- **`server/`** — a Fastify + PostgreSQL backend serving the catalogue with
+  optimized, index-backed queries (keyset pagination, GIN/trigram/full-text
+  indexes, `EXPLAIN ANALYZE` evidence) and the hardening recommended in
+  [`SECURITY.md`](SECURITY.md): contact-data minimisation, a dedicated
+  rate-limited reveal endpoint, strict input validation, parameterised SQL and
+  the full security-header set. OpenAPI docs at `/docs`.
+  See [`server/README.md`](server/README.md).
+- **`web/`** — a React + Vite client (typed search, facet sidebar, keyset
+  "load more", and the privacy-preserving contact flow) that the backend serves
+  at `/`. See [`web/README.md`](web/README.md).
+- **`shared/`** — `@luxauto/shared`, a **types-only** package holding the API
+  contract. The server annotates its DTO mappers with these types and the client
+  types its fetch layer with the same ones, so a change to any response shape is
+  a compile error on **both** sides rather than a runtime surprise. Types only,
+  so the server imports them with `import type` (erased at run time).
+
+```bash
+# Local dev: API on :8080, web on :5173 (Vite proxies API calls through).
+cd server && npm install && npm run db:migrate && npm run db:sample && npm run dev
+cd web    && npm install && npm run dev
+
+# Production shape: one container builds the client and serves it from the API.
+docker build -t luxauto . && docker run -p 8080:8080 -e HOST=0.0.0.0 \
+  -e DATABASE_URL=postgres://… luxauto     # UI + API + /docs all on :8080
+```
+
+One-click deploy (Render Blueprint, synthetic sample only): see
+[`render.yaml`](render.yaml) and the deploy notes in
+[`server/README.md`](server/README.md).
