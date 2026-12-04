@@ -1,0 +1,87 @@
+# luxauto crawler
+
+Collects every vehicle listing on [luxauto.lu](https://www.luxauto.lu) — a
+Luxembourg / Greater-Region vehicle marketplace — across all vehicle types and
+exports clean **CSV** and **XLSX**.
+
+**TypeScript, run directly by Node's native type stripping (Node ≥ 22.6).**
+No runtime dependencies; `typescript` and `@types/node` are dev-only (type
+checking). The `.xlsx` and its ZIP container are written by hand from
+`node:zlib`, so a produced spreadsheet carries no third-party code either.
+
+> Built as a backend take-home. The emphasis is correctness against the *real*
+> site, resumability, type-safety, and treating a third party's site and its
+> users' data responsibly. See **[SECURITY.md](./SECURITY.md)** for a security
+> findings report on the target and the crawler's own safety posture.
+
+## Quick start
+
+```bash
+npm install                                 # dev-only: typescript + @types/node
+npm run check                               # tsc --noEmit  &&  node --test
+
+node src/cli.ts types                       # what exists on the site, and how big
+node src/cli.ts crawl --type caravane       # one small type, end to end (~1 min)
+node src/cli.ts crawl                        # everything (~2.5h, mostly the 17k cars)
+node src/cli.ts crawl --type voiture --locale en --limit 100
+node src/cli.ts export                       # rebuild CSV/XLSX from stored JSONL
+node src/cli.ts stats                        # what is on disk
+```
+
+On Node 22.6–23.5, prefix with `node --experimental-strip-types`; it is the
+default from Node 23.6 / 24+. Flags: `--type t[,t]` · `--max-pages N` ·
+`--limit N` · `--no-details` · `--out DIR` · `--locale fr|en|de|pt` ·
+`--transaction sale|leasing|rent` · `--concurrency N` · `--delay MS`. Every
+default is also an env var (`LUXAUTO_*`, see `src/config.ts`).
+
+## How it works
+
+1. **Discover** — the search results page carries a schema.org `ItemList` with
+   the total count and 20 listing URLs per page, so page 1 reveals the page
+   count before fetching anything. The discovered URL list is saved after every
+   page, so discovery is resumable.
+2. **Fetch details** — one request per listing. The detail page is a Next.js
+   **RSC flight payload**; a complete `listing` object (vehicle, price, seller,
+   images, full description) is embedded in it, so a single request yields both
+   summary and detail. That is what makes this site ~1 request/listing instead
+   of two. `src/parse/rsc.ts` explains the payload's sharp edges.
+3. **Export** — records are appended to JSONL the moment they are parsed (a run
+   killed at hour three keeps everything so far); CSV and XLSX are derived from
+   the JSONL at the end. Column order is fixed in `src/fields.ts`, not inferred
+   from the first row.
+
+## Reconciling with the live site (Dec 2026)
+
+The site's structure differed from first assumptions; these were verified
+against the live site and its sitemaps and are baked into the code:
+
+- **Both the transaction and the vehicle-type URL segments are localised**, not
+  just the transaction. `voiture` → `car` / `auto` / `carro`, and the German
+  "sale" word is **`kaufen`, not `verkauf`** (the earlier assumption 404'd the
+  entire German crawl). Full map in `src/config.ts`, sourced from
+  `sitemaps/sitemap-models-<locale>.xml`.
+- **The `ItemList` URLs are non-canonical** (a mixed `/fr/sale/voiture/…`
+  form). Detail URLs are rebuilt to the canonical `/<locale>/<type>/<slug>`,
+  which resolves 200 directly in every locale instead of via a redirect.
+- **The type list was wrong/incomplete.** Live types now include `pneu` (815),
+  `velo` (89), `buggy` (43), `camping_car` (34), `tracteur` (13) and more.
+  Parts (`pneu`, `accessoire*`) are reachable but excluded from the default
+  crawl because they are not vehicle-shaped records. See `src/types.ts`.
+
+## Project layout
+
+```
+src/
+  cli.ts            command parsing (strict; a bad flag is fatal, not NaN)
+  config.ts         knobs + the locale × transaction × type segment maps
+  http.ts           rate-limited fetch; tells "gone" (404/410) from "retry"
+  crawl.ts          discover → fetch details → export, each phase resumable
+  store.ts          JSONL working store (resumable) + URL list
+  types.ts          the real vehicle types, and how to build a search URL
+  parse/            rsc.ts (flight payload), search.ts (SRP), detail.ts (record)
+  normalize.ts      absent = null, never '' or 0; price/date/HTML cleanup
+  fields.ts         the 39-column record shape + ListingRecord type
+  export/           csv.ts, xlsx.ts, zip.ts, index.ts
+test/               node:test suite (XLSX/ZIP correctness, injection defenses)
+tsconfig.json       strict; noEmit (checked, not compiled — Node runs the .ts)
+```

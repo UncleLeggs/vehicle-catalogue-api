@@ -1,0 +1,29 @@
+{
+  "name": "luxauto-crawler",
+  "version": "2.0.0",
+  "description": "Crawls every vehicle listing on luxauto.lu across all vehicle types, reading the Next.js RSC payload for full detail in one request per listing. Exports CSV and XLSX. TypeScript, run directly by Node's native type stripping; no runtime dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "bin": {
+    "luxauto": "./src/cli.ts"
+  },
+  "scripts": {
+    "crawl": "node src/cli.ts crawl",
+    "discover": "node src/cli.ts discover",
+    "types": "node src/cli.ts types",
+    "export": "node src/cli.ts export",
+    "stats": "node src/cli.ts stats",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'test/*.test.ts'",
+    "check": "npm run typecheck && npm test"
+  },
+  "keywords": ["scraping", "crawler", "luxauto", "cars", "luxembourg", "xlsx", "typescript"],
+  "license": "MIT",
+  "private": true,
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}
