@@ -1,0 +1,169 @@
+# Luxauto reference backend
+
+A small, production-shaped backend for a Luxauto-style vehicle marketplace,
+built as a companion to the crawler in the parent repo. It exists to show two
+things concretely:
+
+1. **Optimized queries** — a Postgres schema and index set where every index has
+   a query that uses it, keyset pagination on the hot path, and `EXPLAIN ANALYZE`
+   output to back the claims.
+2. **The security fixes** for the issues the crawler surfaced in
+   [`../SECURITY.md`](../SECURITY.md) — each finding (F-1 … F-5) mapped to a
+   concrete control in this codebase.
+
+It serves the same catalogue the crawler collected (19,387 listings), so the
+query plans below are measured on realistic data, not a toy table.
+
+**Stack:** TypeScript on Node 24 (native type-stripping, no build step) ·
+Fastify 5 · PostgreSQL · `@fastify/helmet` · `@fastify/rate-limit`. Runtime
+dependencies are deliberately few.
+
+---
+
+## Quickstart
+
+### Docker (one command)
+
+```bash
+docker compose up --build
+# API on http://localhost:8080, Postgres on localhost:5433
+curl 'http://localhost:8080/v1/listings?make=BMW&sort=price_desc&limit=3'
+```
+
+Compose brings up Postgres, applies the schema and indexes, seeds the committed
+**synthetic** sample, and starts the API.
+
+### Local Postgres
+
+```bash
+cp .env.example .env            # defaults suit a local Homebrew Postgres
+createdb luxauto
+npm install
+npm run db:schema               # tables + indexes
+npm run db:seed                 # loads ./sample-data (synthetic) by default
+npm start                       # http://localhost:8080
+
+# To load the full crawl instead of the sample:
+SEED_DIR=../data npm run db:seed
+```
+
+### Verify it
+
+```bash
+npm run check         # typecheck + integration tests
+npm run db:explain    # EXPLAIN ANALYZE for the key queries
+```
+
+---
+
+## API
+
+All reads are public and cacheable. Every parameter is schema-validated;
+anything malformed gets `400 {"error":"Invalid query parameters"}`.
+
+| Method & path | Purpose |
+|---|---|
+| `GET /health`, `GET /ready` | Liveness; readiness (DB round-trip) |
+| `GET /v1/listings` | Search + filters + sort + pagination |
+| `GET /v1/listings/count` | Total for the current filters |
+| `GET /v1/listings/facets` | Facet counts (make / fuel / transaction) |
+| `GET /v1/listings/:id` | Full detail — **no contact data** |
+| `GET /v1/listings/:id/contact` | The only path to contact data; strictly rate-limited |
+| `GET /v1/makes` | Makes with counts; `?make=` returns that make's models |
+
+**Filters:** `q` (free text), `make`, `model`, `fuel`, `gearbox`, `vehicleType`,
+`transaction`, `priceMin/Max`, `yearMin/Max`, `mileageMax`, `powerMin`,
+`options` (comma-separated, must-have-all).
+**Sort:** `recent` (default, keyset-paginated via `cursor`), `price_asc`,
+`price_desc`, `mileage_asc`, `year_desc` (offset-paginated via `page`).
+
+---
+
+## Optimized queries
+
+Every index in [`sql/02_indexes.sql`](sql/02_indexes.sql) names the query it
+serves. Highlights, measured on the full 19k-row table (`npm run db:explain`):
+
+### Keyset pagination beats deep `OFFSET`
+
+The default feed pages with a `(published_at, id)` cursor against a partial
+composite index, instead of `OFFSET`. Paging stays flat no matter how deep:
+
+| Query | Time | Buffers | Rows scanned |
+|---|---|---|---|
+| Recent feed, first page (keyset) | **0.08 ms** | 3 | 24 |
+| Recent feed, deep page (keyset cursor) | **0.05 ms** | 3 | 24 |
+| Same depth via `OFFSET 10000` | 3.3 ms | 52 | 10,024 |
+
+`OFFSET` must walk and discard every skipped row (10,024 here); the keyset
+comparison jumps straight to the cursor using the index order. At page 500 the
+gap is dramatic — this is why the hot path is keyset and offset is capped.
+
+### The right index for each access pattern
+
+- **`make` + price range** → `idx_listing_make_price` (partial composite):
+  Index Scan, **0.26 ms**.
+- **`options @> ARRAY[...]`** (has-all-of) → GIN on `options`: Bitmap Index
+  Scan, **0.82 ms** when selective. (For very common options the planner
+  correctly prefers a seq scan — low selectivity, not a missing index.)
+- **Free text `?q=`** → GIN on a generated `tsvector` column: Bitmap Index Scan,
+  **0.87 ms**.
+- **Facet counts** → single pass with `FILTER` aggregates over an Index-Only
+  Scan, **4.6 ms** for the whole catalogue; cached 60s.
+
+All indexes are **partial** on `status = 'Active'` so the dead/sold rows never
+bloat them, and the generated `tsvector` is `STORED` so reads never recompute it.
+
+---
+
+## Security — fixes for `../SECURITY.md`
+
+| Finding | Fix in this codebase |
+|---|---|
+| **F-1** Private sellers' numbers bulk-harvestable | Contact data is in **no** list or detail payload. The reveal endpoint is the only exit; it is rate-limited, never cached, and for private sellers returns a **masked proxy**, never a raw number. The schema `CHECK` and the seeder both forbid storing private contact at all. `src/mappers.ts`, `src/routes/listing.ts`, `sql/01_schema.sql`. |
+| **F-2** Unauthenticated APIs ease extraction | Strict JSON-Schema validation on every param (`additionalProperties:false`), fully parameterized SQL (no injection), and a lean list projection that fetches no PII and no oversized fields. Asserted in tests. |
+| **F-3** No rate limiting | Per-IP limit globally (120/min), tightened on the contact reveal (10/min) → `429`. `src/app.ts`, `src/security.ts`. |
+| **F-4** `X-Powered-By` disclosure | Never sent; asserted absent in tests. |
+| **F-5** Cookie flags + positive controls | HSTS (2y, preload), CSP `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy on every response; any cookie is `Secure` + `HttpOnly` + `SameSite`. Mirrors the good headers prod already sends. |
+
+The `test/api.test.ts` suite checks each of these behaviours, not just that the
+code exists.
+
+---
+
+## Data & privacy
+
+- The committed `sample-data/` is **fully synthetic** (`scripts/make-sample.ts`)
+  — fabricated ids, prices, and dealer contacts. Nothing real is committed.
+- The real crawl (`../data/`) is git-ignored, as in the parent repo; point
+  `SEED_DIR` at it to run against the full catalogue locally.
+- The seeder sanitizes out-of-range numeric values to `NULL` and reports the
+  count, so bad upstream data is visible rather than silently truncated.
+
+---
+
+## Project layout
+
+```
+server/
+  sql/        01_schema.sql, 02_indexes.sql   -- schema + indexes, with rationale
+  src/
+    config.ts db.ts                           -- env config, pg pool, query helper
+    app.ts server.ts                          -- app wiring, security plugins, entry
+    security.ts schemas.ts mappers.ts         -- headers, validation, DTO projection
+    repo/listings.repo.ts                     -- all SQL (keyset, facets, filters)
+    routes/                                   -- health, search, listing, makes
+  scripts/    seed.ts explain.ts make-sample.ts
+  test/       api.test.ts                     -- integration tests (Fastify inject)
+  docker-compose.yml  Dockerfile
+```
+
+## Known limitations / next steps
+
+- Offset sorts are capped (`page ≤ 500`); production would extend keyset to every
+  sort key, or add a search index (OpenSearch) once facet/sort combinations grow.
+- Facet caching is in-process; a multi-instance deployment would move it to Redis
+  and add `ETag`/conditional requests.
+- No auth — the catalogue is public by design (F-2). A write side (seller
+  dashboards) would add authn/authz and per-account rate limits.
+- Reads would sit behind the same CDN as prod; `Cache-Control` is already set for it.

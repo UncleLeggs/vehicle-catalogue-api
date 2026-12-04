@@ -1,0 +1,140 @@
+/** Integration tests. They run against the configured database via Fastify's
+ *  in-process injection (no network port). If the DB is unreachable or empty
+ *  the suite skips rather than failing, so `npm test` is safe before a seed.
+ */
+
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from '../src/app.ts';
+import { pool, closeDb } from '../src/db.ts';
+import { config } from '../src/config.ts';
+
+let app: FastifyInstance;
+let ready = false;
+let proId: number | null = null;
+
+before(async () => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id FROM listing
+       WHERE status='Active' AND seller_type='professional' AND garage_phone IS NOT NULL
+       LIMIT 1`);
+    proId = rows[0]?.id ?? null;
+    ready = proId !== null;
+  } catch {
+    ready = false;
+  }
+  if (ready) app = await buildApp();
+});
+
+after(async () => {
+  if (app) await app.close();
+  await closeDb();
+});
+
+const guard = (t: { skip: (m: string) => void }) =>
+  ready ? false : (t.skip('database not seeded; run db:schema + db:seed'), true);
+
+// --- F-2: input validation ----------------------------------------------------
+test('rejects an out-of-range param with a clean 400', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: '/v1/listings?priceMin=-5' });
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { error: 'Invalid query parameters' });
+});
+
+test('rejects an unknown param (additionalProperties:false)', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: '/v1/listings?dropTable=1' });
+  assert.equal(res.statusCode, 400);
+});
+
+test('a classic SQL payload is rejected at validation (layer 1)', async (t) => {
+  if (guard(t)) return;
+  // The `make` pattern does not permit quotes/semicolons, so the request never
+  // even reaches a handler.
+  const res = await app.inject({ url: `/v1/listings?make=${encodeURIComponent("x'; DROP TABLE listing;--")}` });
+  assert.equal(res.statusCode, 400);
+});
+
+test('SQL metacharacters in free text are bound as a parameter (layer 2)', async (t) => {
+  if (guard(t)) return;
+  // `q` has no character pattern, so this reaches the DB -- where it is bound as
+  // a parameter and handled as a literal search string, never as SQL.
+  const res = await app.inject({ url: `/v1/listings?q=${encodeURIComponent("' OR '1'='1'; DROP TABLE listing;--")}` });
+  assert.equal(res.statusCode, 200);
+  assert.ok(Array.isArray(res.json().items));
+  // The table is still there and populated: nothing was executed.
+  const { rows } = await pool.query('SELECT count(*)::int AS n FROM listing');
+  assert.ok(rows[0].n > 0, 'listing table must be intact');
+});
+
+// --- F-1 / F-2: no PII in catalogue payloads -----------------------------------
+const CONTACT_KEYS = ['phone', 'garagePhone', 'website', 'garageWebsite', 'email'];
+
+test('search items carry no contact fields', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: '/v1/listings?limit=5' });
+  assert.equal(res.statusCode, 200);
+  for (const item of res.json().items) {
+    for (const k of CONTACT_KEYS) assert.ok(!(k in item), `list item leaked ${k}`);
+  }
+});
+
+test('detail carries no contact fields', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: `/v1/listings/${proId}` });
+  assert.equal(res.statusCode, 200);
+  for (const k of CONTACT_KEYS) assert.ok(!(k in res.json()), `detail leaked ${k}`);
+});
+
+test('contact is reachable only via the reveal endpoint', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: `/v1/listings/${proId}/contact` });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().sellerType, 'professional');
+  assert.ok(res.json().phone, 'dealer contact should expose a business phone');
+});
+
+// --- F-3: rate limiting --------------------------------------------------------
+test('the contact reveal endpoint rate-limits (429)', async (t) => {
+  if (guard(t)) return;
+  const n = config.rateLimit.contact + 3;
+  let got429 = false;
+  let first = 0;
+  for (let i = 0; i < n; i++) {
+    const res = await app.inject({ url: `/v1/listings/${proId}/contact` });
+    if (i === 0) first = res.statusCode;
+    if (res.statusCode === 429) got429 = true;
+  }
+  assert.equal(first, 200, 'first reveal should succeed');
+  assert.ok(got429, 'repeated reveals should eventually be throttled');
+});
+
+// --- F-4 / F-5 + positive controls: headers ------------------------------------
+test('responses carry the hardened security headers', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: '/health' });
+  const h = res.headers;
+  assert.equal(h['x-powered-by'], undefined, 'X-Powered-By must be absent (F-4)');
+  assert.match(String(h['content-security-policy']), /frame-ancestors 'none'/);
+  assert.equal(h['x-frame-options'], 'DENY');
+  assert.equal(h['x-content-type-options'], 'nosniff');
+  assert.match(String(h['strict-transport-security']), /max-age=63072000/);
+  assert.equal(h['referrer-policy'], 'strict-origin-when-cross-origin');
+  assert.match(String(h['permissions-policy']), /geolocation=\(\)/);
+});
+
+// --- optimization: keyset pagination is stable and advances --------------------
+test('keyset pagination returns a cursor and a distinct next page', async (t) => {
+  if (guard(t)) return;
+  const p1 = await app.inject({ url: '/v1/listings?sort=recent&limit=5' });
+  const body1 = p1.json();
+  assert.equal(body1.paging.mode, 'keyset');
+  assert.ok(body1.paging.nextCursor, 'first page should yield a cursor');
+  const p2 = await app.inject({ url: `/v1/listings?sort=recent&limit=5&cursor=${encodeURIComponent(body1.paging.nextCursor)}` });
+  const body2 = p2.json();
+  const ids1 = new Set(body1.items.map((i: { id: number }) => i.id));
+  for (const i of body2.items) assert.ok(!ids1.has(i.id), 'second page must not repeat first-page rows');
+});

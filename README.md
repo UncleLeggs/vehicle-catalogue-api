@@ -84,4 +84,14 @@ src/
   export/           csv.ts, xlsx.ts, zip.ts, index.ts
 test/               node:test suite (XLSX/ZIP correctness, injection defenses)
 tsconfig.json       strict; noEmit (checked, not compiled — Node runs the .ts)
+server/             reference backend (see below)
 ```
+
+## Reference backend (`server/`)
+
+A companion Fastify + PostgreSQL backend that serves this catalogue with
+optimized, index-backed queries (keyset pagination, GIN/trigram/full-text
+indexes, `EXPLAIN ANALYZE` evidence) and implements the hardening recommended
+in [`SECURITY.md`](SECURITY.md) — contact-data minimisation, rate limiting,
+strict input validation, and the full security-header set. Runs with one
+command on a committed synthetic sample. See [`server/README.md`](server/README.md).

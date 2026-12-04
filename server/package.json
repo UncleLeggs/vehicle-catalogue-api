@@ -1,0 +1,29 @@
+{
+  "name": "luxauto-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reference backend for a Luxauto-style vehicle marketplace: optimized Postgres queries and the security hardening recommended in ../SECURITY.md.",
+  "engines": { "node": ">=22.6.0" },
+  "scripts": {
+    "dev": "node --watch src/server.ts",
+    "start": "node src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "db:schema": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f sql/01_schema.sql -f sql/02_indexes.sql",
+    "db:seed": "node scripts/seed.ts",
+    "db:explain": "node scripts/explain.ts",
+    "test": "node --test 'test/*.test.ts'",
+    "check": "tsc --noEmit && node --test 'test/*.test.ts'"
+  },
+  "dependencies": {
+    "@fastify/helmet": "^13.0.0",
+    "@fastify/rate-limit": "^11.0.0",
+    "fastify": "^5.0.0",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.0",
+    "typescript": "^5.7.0"
+  }
+}
