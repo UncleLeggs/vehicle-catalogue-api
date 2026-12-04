@@ -14,7 +14,7 @@ import { parseSearchPage, pageCount, toDetail, type DetailRef } from './parse/se
 import { parseDetail } from './parse/detail.ts';
 import { searchUrl } from './types.ts';
 import { Store } from './store.ts';
-import { exportBoth } from './export/index.ts';
+import { exportListings } from './export/index.ts';
 
 const log = (...args: unknown[]): void => console.log(...args);
 
@@ -167,9 +167,9 @@ export async function crawlType(type: string, {
   });
 
   const rows = await store.readAll();
-  const written = await exportBoth(rows, store.dir, 'listings', { sheetName: type });
+  const written = await exportListings(rows, store.dir, 'listings', { sheetName: type });
   log(`[${type}] ${stats.ok} new, ${stats.gone} gone, ${stats.unparsed} unparsed, ${stats.failed} failed`);
-  log(`[${type}] ${written.rows} rows -> ${written.csv} and ${written.xlsx}`);
+  log(`[${type}] ${written.rows} rows -> ${written.xlsx}`);
 
   return { type, urls: urls.length, records: rows.length, stats };
 }
@@ -181,7 +181,7 @@ export async function crawlType(type: string, {
  * so a problem surfaces before the two and a half hours that `voiture` takes
  * rather than after it.
  */
-export async function crawlAll(types: readonly string[], opts: CrawlOptions = {}): Promise<{ results: CrawlResult[]; combined: { csv: string; xlsx: string; rows: number } }> {
+export async function crawlAll(types: readonly string[], opts: CrawlOptions = {}): Promise<{ results: CrawlResult[]; combined: { xlsx: string; rows: number } }> {
   const results: CrawlResult[] = [];
   for (const type of [...types].reverse()) {
     results.push(await crawlType(type, opts));
@@ -192,8 +192,8 @@ export async function crawlAll(types: readonly string[], opts: CrawlOptions = {}
     const store = new Store(join(opts.outDir ?? config.outDir, r.type));
     for (const row of await store.readAll()) all.push(row);
   }
-  const combined = await exportBoth(all, opts.outDir ?? config.outDir, 'all-listings', { sheetName: 'All listings' });
-  log(`[all] ${combined.rows} rows -> ${combined.csv} and ${combined.xlsx}`);
+  const combined = await exportListings(all, opts.outDir ?? config.outDir, 'all-listings', { sheetName: 'All listings' });
+  log(`[all] ${combined.rows} rows -> ${combined.xlsx}`);
 
   return { results, combined };
 }

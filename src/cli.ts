@@ -5,7 +5,7 @@
  *   crawl      [--type t[,t]] [--max-pages N] [--limit N] [--no-details]
  *   discover   [--type t[,t]] [--max-pages N]
  *   types      probe which vehicle segments exist and how big they are
- *   export     rebuild listings.csv / .xlsx from the stored JSONL
+ *   export     rebuild listings.xlsx from the stored JSONL
  *   stats      what is on disk
  *
  * Shared: --out DIR --locale fr --concurrency N --delay MS
@@ -16,7 +16,7 @@ import { config, type Locale, type Transaction } from './config.ts';
 import { VEHICLE_TYPES, PART_TYPES, NOT_TYPES, probeAll } from './types.ts';
 import { crawlType, crawlAll } from './crawl.ts';
 import { Store } from './store.ts';
-import { exportBoth } from './export/index.ts';
+import { exportListings } from './export/index.ts';
 import { FIELDS } from './fields.ts';
 import type { ListingRecord } from './fields.ts';
 
@@ -147,8 +147,8 @@ async function main(argv: string[]): Promise<void> {
         const store = new Store(join(a.outDir, type));
         const rows = await store.readAll();
         if (!rows.length) { console.log(`  ${type}: nothing stored`); continue; }
-        const out = await exportBoth(rows, store.dir, 'listings', { sheetName: type });
-        console.log(`  ${type}: ${out.rows} rows -> ${out.csv}, ${out.xlsx}`);
+        const out = await exportListings(rows, store.dir, 'listings', { sheetName: type });
+        console.log(`  ${type}: ${out.rows} rows -> ${out.xlsx}`);
       }
       return;
     }

@@ -2,7 +2,7 @@
 
 Collects every vehicle listing on [luxauto.lu](https://www.luxauto.lu) — a
 Luxembourg / Greater-Region vehicle marketplace — across all vehicle types and
-exports clean **CSV** and **XLSX**.
+exports a clean **XLSX** workbook, with the raw **JSONL** kept as the machine-readable source.
 
 **TypeScript, run directly by Node's native type stripping (Node ≥ 22.6).**
 No runtime dependencies; `typescript` and `@types/node` are dev-only (type
@@ -24,7 +24,7 @@ node src/cli.ts types                       # what exists on the site, and how b
 node src/cli.ts crawl --type caravane       # one small type, end to end (~1 min)
 node src/cli.ts crawl                        # everything (~2.5h, mostly the 17k cars)
 node src/cli.ts crawl --type voiture --locale en --limit 100
-node src/cli.ts export                       # rebuild CSV/XLSX from stored JSONL
+node src/cli.ts export                       # rebuild XLSX from stored JSONL
 node src/cli.ts stats                        # what is on disk
 ```
 
@@ -46,7 +46,7 @@ default is also an env var (`LUXAUTO_*`, see `src/config.ts`).
    summary and detail. That is what makes this site ~1 request/listing instead
    of two. `src/parse/rsc.ts` explains the payload's sharp edges.
 3. **Export** — records are appended to JSONL the moment they are parsed (a run
-   killed at hour three keeps everything so far); CSV and XLSX are derived from
+   killed at hour three keeps everything so far); XLSX is derived from
    the JSONL at the end. Column order is fixed in `src/fields.ts`, not inferred
    from the first row.
 
