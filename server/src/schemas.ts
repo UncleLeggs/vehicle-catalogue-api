@@ -53,6 +53,23 @@ export const makesQuerySchema = {
   properties: { make: TEXT },
 } as const;
 
+export const relayMessageBodySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['message'],
+  properties: {
+    message: { type: 'string', minLength: 1, maxLength: 2000 },
+    // The buyer's own contact, shared only if they choose to. Free text because
+    // it may be an email, a phone, or a name; bounded in length.
+    replyTo: { type: 'string', maxLength: 200 },
+  },
+} as const;
+
+export interface RelayMessageBody {
+  message: string;
+  replyTo?: string;
+}
+
 export interface SearchQuery {
   q?: string; make?: string; model?: string; fuel?: string; gearbox?: string;
   vehicleType?: string; transaction?: 'sale' | 'leasing' | 'rent';

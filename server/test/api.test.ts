@@ -13,14 +13,18 @@ import { config } from '../src/config.ts';
 let app: FastifyInstance;
 let ready = false;
 let proId: number | null = null;
+let privId: number | null = null;
 
 before(async () => {
   try {
-    const { rows } = await pool.query(
+    const pro = await pool.query(
       `SELECT id FROM listing
        WHERE status='Active' AND seller_type='professional' AND garage_phone IS NOT NULL
        LIMIT 1`);
-    proId = rows[0]?.id ?? null;
+    const priv = await pool.query(
+      `SELECT id FROM listing WHERE status='Active' AND seller_type='private' LIMIT 1`);
+    proId = pro.rows[0]?.id ?? null;
+    privId = priv.rows[0]?.id ?? null;
     ready = proId !== null;
   } catch {
     ready = false;
@@ -89,12 +93,50 @@ test('detail carries no contact fields', async (t) => {
   for (const k of CONTACT_KEYS) assert.ok(!(k in res.json()), `detail leaked ${k}`);
 });
 
-test('contact is reachable only via the reveal endpoint', async (t) => {
+test('a dealer reveal exposes a direct business number', async (t) => {
   if (guard(t)) return;
   const res = await app.inject({ url: `/v1/listings/${proId}/contact` });
   assert.equal(res.statusCode, 200);
   assert.equal(res.json().sellerType, 'professional');
-  assert.ok(res.json().phone, 'dealer contact should expose a business phone');
+  const direct = res.json().options.find((o: { channel: string }) => o.channel === 'direct');
+  assert.ok(direct?.phone, 'dealer contact should expose a business phone');
+});
+
+test('a private reveal exposes a free relay + a modeled proxy, never a number', async (t) => {
+  if (guard(t) || privId === null) { t.skip('no private listing seeded'); return; }
+  const res = await app.inject({ url: `/v1/listings/${privId}/contact` });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.equal(body.sellerType, 'private');
+  const relay = body.options.find((o: { channel: string }) => o.channel === 'relay');
+  const proxy = body.options.find((o: { channel: string }) => o.channel === 'phone_proxy');
+  assert.ok(relay?.available && relay.endpoint.includes('/contact/message'), 'relay is available');
+  assert.equal(proxy?.available, false, 'proxy is modeled, not provisioned');
+  for (const o of body.options) assert.ok(!o.phone, 'no raw number for a private seller');
+});
+
+test('the relay accepts a buyer message and queues it', async (t) => {
+  if (guard(t) || privId === null) { t.skip('no private listing seeded'); return; }
+  const res = await app.inject({
+    method: 'POST',
+    url: `/v1/listings/${privId}/contact/message`,
+    headers: { 'x-forwarded-for': '192.0.2.50' },
+    payload: { message: 'Is this still available?', replyTo: 'buyer@example.test' },
+  });
+  assert.equal(res.statusCode, 202);
+  assert.equal(res.json().status, 'queued');
+  assert.ok(Number.isInteger(res.json().reference), 'returns a message reference');
+});
+
+test('the relay rejects an empty message (400)', async (t) => {
+  if (guard(t) || privId === null) { t.skip('no private listing seeded'); return; }
+  const res = await app.inject({
+    method: 'POST',
+    url: `/v1/listings/${privId}/contact/message`,
+    headers: { 'x-forwarded-for': '192.0.2.51' },
+    payload: { message: '' },
+  });
+  assert.equal(res.statusCode, 400);
 });
 
 // --- F-3: rate limiting --------------------------------------------------------

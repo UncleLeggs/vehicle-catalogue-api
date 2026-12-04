@@ -104,7 +104,9 @@ async function main(): Promise<void> {
   let inserted = 0;
   try {
     await client.query('BEGIN');
-    await client.query('TRUNCATE listing');
+    // CASCADE clears relay_message too (it has an FK to listing); a reseed is a
+    // full catalogue reload, so dropping derived demo messages is intended.
+    await client.query('TRUNCATE listing CASCADE');
     for (let i = 0; i < recs.length; i += BATCH) {
       const batch = recs.slice(i, i + BATCH);
       await insertBatch(client, batch);

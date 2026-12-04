@@ -64,15 +64,40 @@ sits awkwardly with data-minimisation, even with seller consent to "show" it.
 **This may be intentional** (the seller opted in). The finding is that the
 *delivery mechanism* maximises harvestability.
 
-**Recommendation.** Consider what comparable marketplaces do: proxy/call-masking
-numbers, a reveal-on-interaction step (so the number is not in the initial
-payload), and per-IP rate limiting on the reveal. At minimum, treat the number
-as the sensitive field it is rather than inlining it like a spec.
+**Recommendation.** The number must not be in any response the client receives
+until it makes a *separate request the server can gate*. Note what does **not**
+work: delivering the number in the payload and hiding it behind a client-side
+"show number" toggle. That is the current behaviour, and it fixes nothing — a
+harvester reads the response body directly and never runs the UI, so the click
+gate only ever applies to legitimate users. The reveal has to be a distinct,
+rate-limited server call.
 
-> The accompanying crawler takes the conservative side of this line: it **never
-> stores a private seller's phone, name, or website** — only a *professional*
-> dealer's business contact details, and a phone only when `show` is true. See
-> `isProfessional()` and the privacy block in `src/parse/detail.ts`.
+A workable design, tiered by seller type:
+
+- **Professional dealers** — business number is public shopfront info; a simple
+  rate-limited reveal endpoint (number absent from list/detail, fetched on
+  click) is enough.
+- **Private individuals** (the GDPR-sensitive case) — never serve the real
+  number. Offer two channels:
+  - a **free in-app message relay** (default): the buyer contacts the seller
+    through the platform; neither party's number is exposed. Near-zero cost.
+  - **opt-in call/SMS masking** via a telephony provider: a rotatable proxy
+    number, never the real one. Real but modest cost (number-pool rental +
+    per-use fees + carrier KYC), so reserve it for users who choose a phone
+    channel.
+
+Add per-IP/session rate limits on every reveal, and consider a short-lived
+signed token issued with the detail view (ids are public, so obscurity alone
+does not stop enumeration).
+
+> The companion [`server/`](server/README.md) backend implements this: contact
+> data is in no list/detail payload; a rate-limited reveal returns a dealer's
+> number directly, a private seller a working free relay plus a *modeled*
+> (not provisioned) masking-proxy option. The crawler takes the same
+> conservative line on the collection side — it **never stores a private
+> seller's phone, name, or website**, only a *professional* dealer's business
+> contact, and a phone only when `show` is true (`isProfessional()` and the
+> privacy block in `src/parse/detail.ts`).
 
 ## F-2 — Unauthenticated internal JSON APIs · Low
 

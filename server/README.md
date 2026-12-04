@@ -148,7 +148,7 @@ bloat them, and the generated `tsvector` is `STORED` so reads never recompute it
 
 | Finding | Fix in this codebase |
 |---|---|
-| **F-1** Private sellers' numbers bulk-harvestable | Contact data is in **no** list or detail payload. The reveal endpoint is the only exit; it is rate-limited, never cached, and for private sellers returns a **masked proxy**, never a raw number. The schema `CHECK` and the seeder both forbid storing private contact at all. `src/mappers.ts`, `src/routes/listing.ts`, `sql/01_schema.sql`. |
+| **F-1** Private sellers' numbers bulk-harvestable | Contact data is in **no** list or detail payload. The rate-limited reveal endpoint is the only exit (see *Contact model* below). The schema `CHECK` and the seeder both forbid storing private contact at all. `src/mappers.ts`, `src/routes/listing.ts`, `migrations/0001_schema.sql`. |
 | **F-2** Unauthenticated APIs ease extraction | Strict JSON-Schema validation on every param (`additionalProperties:false`), fully parameterized SQL (no injection), and a lean list projection that fetches no PII and no oversized fields. Asserted in tests. |
 | **F-3** No rate limiting | Per-IP limit globally (120/min), tightened on the contact reveal (10/min) → `429`. `src/app.ts`, `src/security.ts`. |
 | **F-4** `X-Powered-By` disclosure | Never sent; asserted absent in tests. |
@@ -156,6 +156,25 @@ bloat them, and the generated `tsvector` is `STORED` so reads never recompute it
 
 The `test/api.test.ts` suite checks each of these behaviours, not just that the
 code exists.
+
+### Contact model
+
+A phone number in the response hidden behind a client-side "show number" toggle
+fixes nothing — a harvester reads the body and never clicks. So contact is in no
+payload and the reveal is a separate, gateable request (`GET
+/v1/listings/:id/contact`), rate-limited and never cached. It is tiered:
+
+- **Dealers** → their business number directly (public shopfront info).
+- **Private sellers** → never a raw number. Two channels are offered:
+  - **Free in-app relay** (default, implemented): `POST
+    /v1/listings/:id/contact/message` — the buyer messages through the platform;
+    neither number is exposed. Near-zero cost.
+  - **Call/SMS masking proxy** (opt-in, *modeled only*): a rotatable proxy
+    number via a telephony provider. Shown in the API as `available:false,
+    modeled:true` with its rationale — provisioning it carries number-pool
+    rental + per-use fees + carrier KYC, which a portfolio demo shouldn't carry.
+
+See [`../SECURITY.md`](../SECURITY.md) F-1 for the full reasoning.
 
 ---
 

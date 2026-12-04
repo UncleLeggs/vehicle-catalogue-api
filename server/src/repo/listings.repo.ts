@@ -173,6 +173,23 @@ export async function byId(id: number): Promise<DbListing | null> {
   return row ?? null;
 }
 
+/** Store a buyer's message to a seller via the free in-app relay. Returns the
+ *  new message id (the buyer's reference). The seller's contact is never read
+ *  or returned here. */
+export async function saveRelayMessage(
+  listingId: number,
+  sellerId: number | null,
+  body: string,
+  replyTo: string | null,
+): Promise<number> {
+  const [row] = await query<{ id: number }>(
+    `INSERT INTO relay_message (listing_id, seller_id, body, reply_to)
+     VALUES ($1, $2, $3, $4) RETURNING id`,
+    [listingId, sellerId, body, replyTo],
+  );
+  return row!.id;
+}
+
 export async function makes(): Promise<{ value: string; count: number }[]> {
   return query(`SELECT make AS value, count(*)::bigint AS count FROM listing
                 WHERE status='Active' AND make IS NOT NULL

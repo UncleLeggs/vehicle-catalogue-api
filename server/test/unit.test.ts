@@ -77,14 +77,21 @@ test('toDetail carries specs but no phone/website; business name only for pros',
   assert.equal((priv as Record<string, unknown>).sellerName, null);
 });
 
-test('toContact returns a number for pros and a masked proxy for private sellers', () => {
+test('toContact gives pros a direct number and private sellers two gated channels', () => {
   const pro = toContact(fixture());
   assert.equal(pro.sellerType, 'professional');
-  assert.equal(pro.phone, '352270000');
-  assert.equal(pro.channel, 'direct');
+  assert.equal(pro.options.length, 1);
+  assert.equal(pro.options[0]?.channel, 'direct');
+  assert.equal(pro.options[0]?.phone, '352270000');
 
-  const priv = toContact(fixture({ seller_type: 'private', garage_phone: null, garage_website: null }));
+  const priv = toContact(fixture({ seller_type: 'private', garage_name: null, garage_phone: null, garage_website: null }));
   assert.equal(priv.sellerType, 'private');
-  assert.equal(priv.phone, null);
-  assert.equal(priv.channel, 'proxy');
+  const relay = priv.options.find((o) => o.channel === 'relay');
+  const proxy = priv.options.find((o) => o.channel === 'phone_proxy');
+  assert.ok(relay?.available, 'relay channel is available');
+  assert.ok(relay?.endpoint?.includes('/contact/message'));
+  assert.equal(proxy?.available, false, 'phone proxy is modeled, not available');
+  assert.equal(proxy?.modeled, true);
+  // No raw number anywhere in a private seller's contact response.
+  for (const o of priv.options) assert.ok(!o.phone, 'private contact must expose no number');
 });

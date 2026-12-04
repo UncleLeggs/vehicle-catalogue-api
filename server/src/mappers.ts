@@ -96,32 +96,70 @@ export function toDetail(r: DbListing) {
   };
 }
 
-/** The ONLY place contact data leaves the service. Reached via the strictly
- *  rate-limited reveal route.
+export interface ContactChannel {
+  channel: 'direct' | 'relay' | 'phone_proxy';
+  available: boolean;
+  reason: string;
+  modeled?: boolean;
+  phone?: string | null;
+  website?: string | null;
+  endpoint?: string;
+}
+
+export interface ContactResponse {
+  sellerType: 'professional' | 'private';
+  name: string | null;
+  options: ContactChannel[];
+}
+
+/**
+ * The ONLY place contact data leaves the service, reached via the strictly
+ * rate-limited reveal route. A raw number is never in any list/detail payload.
  *
- *  - Professional sellers: business phone/website (public shopfront details).
- *  - Private sellers: never a raw number. We hold none (the crawler stored
- *    none, the schema forbids it), and the API models the recommended fix --
- *    a call-masking proxy the buyer is routed through, so the seller's real
- *    number is never delivered as a harvestable field.
+ * Professional sellers get their business number directly -- shopfront details
+ * are public and low-sensitivity.
+ *
+ * Private individuals' numbers are the GDPR-sensitive case, so they are never
+ * served. Two channels are offered instead:
+ *   - relay  (default, implemented): the buyer messages through Luxauto. The
+ *     seller's number is never served and the buyer's own contact is shared
+ *     only if they choose to. Zero marginal cost.
+ *   - phone_proxy (opt-in, MODELED only): paid call/SMS masking via a telephony
+ *     provider -- a rotatable proxy number, never the real one. Not provisioned
+ *     here (it carries number-pool rental, per-use fees and carrier KYC); shown
+ *     so the design is explicit. See ../SECURITY.md F-1.
  */
-export function toContact(r: DbListing) {
+export function toContact(r: DbListing): ContactResponse {
   if (r.seller_type === 'professional') {
     return {
-      sellerType: 'professional' as const,
+      sellerType: 'professional',
       name: r.garage_name,
-      phone: r.garage_phone,
-      website: r.garage_website,
-      channel: 'direct' as const,
+      options: [{
+        channel: 'direct',
+        available: true,
+        phone: r.garage_phone,
+        website: r.garage_website,
+        reason: 'Professional shopfront details are public business information, served directly.',
+      }],
     };
   }
   return {
-    sellerType: 'private' as const,
-    phone: null,
-    website: null,
-    // Recommended F-1 mitigation: route the buyer through a masking proxy
-    // instead of exposing the real number.
-    channel: 'proxy' as const,
-    proxyHint: `Contact the seller via Luxauto's masked relay for listing ${r.id}.`,
+    sellerType: 'private',
+    name: null,
+    options: [
+      {
+        channel: 'relay',
+        available: true,
+        endpoint: `/v1/listings/${r.id}/contact/message`,
+        reason: "Free in-app relay (default): the buyer messages through Luxauto, so the seller's number is never served and the buyer's is never exposed. No telephony cost.",
+      },
+      {
+        channel: 'phone_proxy',
+        available: false,
+        modeled: true,
+        phone: null,
+        reason: 'Paid call/SMS masking (opt-in): a rotatable proxy number via a telephony provider, never the real number. Modeled, not provisioned -- number-pool rental + per-use fees + carrier KYC.',
+      },
+    ],
   };
 }
