@@ -61,6 +61,28 @@ CI runs the same gate (plus a Docker build) on every push and PR — see
 
 ---
 
+## Deploy a live demo
+
+The repo ships a Render Blueprint ([`../render.yaml`](../render.yaml)) for a
+one-click deploy:
+
+1. On [Render](https://render.com): **New → Blueprint**, connect this repo.
+2. Render provisions a free managed Postgres and the Dockerized API, runs the
+   migrations, and seeds the **synthetic** sample.
+3. Open the service URL — `/` redirects to the interactive **Swagger UI**, so a
+   reviewer can run live queries immediately.
+
+The public demo deliberately serves **only synthetic data** — a public endpoint
+exposing real scraped dealer phone numbers would recreate the F-1 problem this
+project is about. Free-tier caveats: the service sleeps after ~15 min idle
+(~30s cold start) and the free database expires after 30 days.
+
+**Alternatives:** the image is a standard Dockerfile, so it also runs on Fly.io
+(`fly launch` + a Fly Postgres) or Google Cloud Run (with a Neon/Supabase
+Postgres) — anywhere that runs a container and hands it a `DATABASE_URL`.
+
+---
+
 ## API
 
 All reads are public and cacheable. Every parameter is schema-validated;

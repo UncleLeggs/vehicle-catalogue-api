@@ -1,0 +1,39 @@
+# Render.com Blueprint — one-click deploy of the reference backend.
+#
+# In Render: New > Blueprint > connect this repo. It provisions a managed
+# Postgres and the Dockerized API, runs migrations, seeds the SYNTHETIC sample
+# (never the real crawl), and serves the interactive docs at the service URL.
+#
+# Free tier notes: the web service sleeps after ~15 min idle (first request
+# after that cold-starts in ~30s), and the free database expires after 30 days.
+# Fine for a showcase; see server/README.md for Fly.io / Cloud Run alternatives.
+
+databases:
+  - name: luxauto-db
+    plan: free
+    databaseName: luxauto
+    user: luxauto
+
+services:
+  - type: web
+    name: luxauto-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    # Migrate + seed the synthetic sample, then start. Migrations are
+    # idempotent; the seed reloads the small sample on each boot.
+    dockerCommand: sh -c "npm run db:migrate && npm run db:seed && npm start"
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: luxauto-db
+          property: connectionString
+      - key: HOST
+        value: 0.0.0.0
+      - key: SEED_DIR
+        value: ./sample-data
+      - key: LOG_LEVEL
+        value: info
+      # PORT is injected by Render; the app reads process.env.PORT.

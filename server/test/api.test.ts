@@ -197,6 +197,13 @@ test('readiness reports the database is reachable', async (t) => {
   assert.equal(res.json().status, 'ready');
 });
 
+test('the root path redirects to the interactive docs', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: '/' });
+  assert.equal(res.statusCode, 302);
+  assert.match(String(res.headers.location), /\/docs/);
+});
+
 test('OpenAPI spec is served and documents the search route', async (t) => {
   if (guard(t)) return;
   const res = await app.inject({ url: '/openapi.json' });

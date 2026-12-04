@@ -29,7 +29,7 @@ const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
 const pick = <T>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)]!;
 const int = (lo: number, hi: number) => lo + Math.floor(rnd() * (hi - lo + 1));
 
-const N = 45;
+const N = 500;
 const records = Array.from({ length: N }, (_, i) => {
   const make = pick(Object.keys(MAKES));
   const model = pick(MAKES[make]!);

@@ -89,5 +89,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   // Machine-readable spec for Postman/Insomnia/codegen.
   app.get('/openapi.json', async () => app.swagger());
 
+  // Land the bare URL on the interactive docs, so a showcase link is useful.
+  app.get('/', async (_req, reply) => reply.redirect('/docs'));
+
   return app;
 }
