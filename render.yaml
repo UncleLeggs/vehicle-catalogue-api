@@ -2,11 +2,16 @@
 #
 # In Render: New > Blueprint > connect this repo. It provisions a managed
 # Postgres and the Dockerized API, runs migrations, seeds the SYNTHETIC sample
-# (never the real crawl), and serves the interactive docs at the service URL.
+# (never the real crawl). The service URL then serves the React catalogue UI at
+# /, Swagger at /docs, and the JSON API under /v1.
 #
 # Free tier notes: the web service sleeps after ~15 min idle (first request
 # after that cold-starts in ~30s), and the free database expires after 30 days.
 # Fine for a showcase; see server/README.md for Fly.io / Cloud Run alternatives.
+#
+# DATABASE_URL below is Render's INTERNAL connection string (same-region,
+# plaintext) so no TLS is needed. If you ever swap in an external managed
+# Postgres, add its ?sslmode=require (or set DB_SSL=true) and db.ts enables TLS.
 
 databases:
   - name: luxauto-db
