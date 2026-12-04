@@ -5,6 +5,8 @@
 import Fastify, { type FastifyInstance, type FastifyError } from 'fastify';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
 import { config } from './config.ts';
 import { helmetOptions, PERMISSIONS_POLICY } from './security.ts';
 import health from './routes/health.ts';
@@ -24,10 +26,19 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   // SECURITY.md F-4/F-5 + positive controls: strong headers on every response.
   await app.register(helmet, helmetOptions);
-  app.addHook('onSend', async (_req, reply, payload) => {
+  app.addHook('onSend', async (req, reply, payload) => {
     reply.header('Permissions-Policy', PERMISSIONS_POLICY);
     // Belt-and-braces: Fastify never sets X-Powered-By, but assert it's gone.
     reply.removeHeader('x-powered-by');
+    // Swagger UI needs its own scripts/styles, which the API's default-src
+    // 'none' policy forbids. Relax CSP for the /docs subtree only, so the API
+    // itself stays locked down. The spec at /openapi.json is unaffected.
+    if (req.url.startsWith('/docs')) {
+      reply.header(
+        'Content-Security-Policy',
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:",
+      );
+    }
     return payload;
   });
 
@@ -57,10 +68,26 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: 'Not found' }));
 
+  // OpenAPI: the spec is generated from the route schemas already declared for
+  // validation, so docs cannot drift from what the API actually accepts.
+  await app.register(swagger, {
+    openapi: {
+      info: {
+        title: 'Luxauto API',
+        version: '0.1.0',
+        description: 'Reference marketplace backend. Public, read-only catalogue.',
+      },
+    },
+  });
+  await app.register(swaggerUi, { routePrefix: '/docs' });
+
   await app.register(health);
   await app.register(search);
   await app.register(listing);
   await app.register(makes);
+
+  // Machine-readable spec for Postman/Insomnia/codegen.
+  app.get('/openapi.json', async () => app.swagger());
 
   return app;
 }

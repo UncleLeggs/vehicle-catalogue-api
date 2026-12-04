@@ -63,7 +63,7 @@ interface Cursor { t: string; id: number; }
 export function encodeCursor(c: Cursor): string {
   return Buffer.from(JSON.stringify(c)).toString('base64url');
 }
-function decodeCursor(s: string): Cursor | null {
+export function decodeCursor(s: string): Cursor | null {
   try {
     const c = JSON.parse(Buffer.from(s, 'base64url').toString('utf8'));
     if (typeof c?.t === 'string' && typeof c?.id === 'number') return c;

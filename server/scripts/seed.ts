@@ -14,6 +14,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pool, closeDb } from '../src/db.ts';
 import { config } from '../src/config.ts';
+import { coerceInt, wasSanitized, INT16, INT32 } from '../src/coerce.ts';
 
 const COLUMNS = [
   'id', 'url', 'vehicle_type', 'transaction_type', 'category', 'make', 'model',
@@ -36,19 +37,12 @@ const orNull = <T>(v: T | undefined): T | null => (v === undefined ? null : v);
 // end so data-quality issues are visible, not silently swallowed.
 let sanitized = 0;
 const bounded = (min: number, max: number) => (v: unknown): number | null => {
-  if (v === undefined || v === null) return null;
-  // The crawler emits some numeric fields (e.g. cubicCapacity) as strings;
-  // accept a clean integer string, reject anything else.
-  let n: number;
-  if (typeof v === 'number') n = v;
-  else if (typeof v === 'string' && /^-?\d+$/.test(v.trim())) n = Number(v);
-  else { sanitized++; return null; }
-  if (Number.isInteger(n) && n >= min && n <= max) return n;
-  sanitized++;
-  return null;
+  const r = coerceInt(v, min, max);
+  if (wasSanitized(v, r)) sanitized++;
+  return r;
 };
-const i32 = bounded(-2_147_483_648, 2_147_483_647);
-const i16 = bounded(-32_768, 32_767);
+const i32 = bounded(INT32.min, INT32.max);
+const i16 = bounded(INT16.min, INT16.max);
 
 function rowValues(r: Rec): unknown[] {
   const isPrivate = r.sellerType === 'private';

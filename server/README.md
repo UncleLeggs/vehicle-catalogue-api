@@ -1,5 +1,7 @@
 # Luxauto reference backend
 
+[![CI](https://github.com/UncleLeggs/luxauto-crawler/actions/workflows/ci.yml/badge.svg)](https://github.com/UncleLeggs/luxauto-crawler/actions/workflows/ci.yml)
+
 A small, production-shaped backend for a Luxauto-style vehicle marketplace,
 built as a companion to the crawler in the parent repo. It exists to show two
 things concretely:
@@ -39,9 +41,9 @@ Compose brings up Postgres, applies the schema and indexes, seeds the committed
 cp .env.example .env            # defaults suit a local Homebrew Postgres
 createdb luxauto
 npm install
-npm run db:schema               # tables + indexes
+npm run db:migrate              # versioned migrations (tables + indexes)
 npm run db:seed                 # loads ./sample-data (synthetic) by default
-npm start                       # http://localhost:8080
+npm start                       # http://localhost:8080  (API docs at /docs)
 
 # To load the full crawl instead of the sample:
 SEED_DIR=../data npm run db:seed
@@ -50,9 +52,12 @@ SEED_DIR=../data npm run db:seed
 ### Verify it
 
 ```bash
-npm run check         # typecheck + integration tests
+npm run check         # eslint + typecheck + unit & integration tests
 npm run db:explain    # EXPLAIN ANALYZE for the key queries
 ```
+
+CI runs the same gate (plus a Docker build) on every push and PR — see
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 
 ---
 
@@ -70,6 +75,7 @@ anything malformed gets `400 {"error":"Invalid query parameters"}`.
 | `GET /v1/listings/:id` | Full detail — **no contact data** |
 | `GET /v1/listings/:id/contact` | The only path to contact data; strictly rate-limited |
 | `GET /v1/makes` | Makes with counts; `?make=` returns that make's models |
+| `GET /docs`, `GET /openapi.json` | Swagger UI + the OpenAPI 3 spec, generated from the route schemas |
 
 **Filters:** `q` (free text), `make`, `model`, `fuel`, `gearbox`, `vehicleType`,
 `transaction`, `priceMin/Max`, `yearMin/Max`, `mileageMax`, `powerMin`,
@@ -146,17 +152,21 @@ code exists.
 
 ```
 server/
-  sql/        01_schema.sql, 02_indexes.sql   -- schema + indexes, with rationale
+  migrations/ 0001_schema.sql, 0002_indexes.sql  -- forward-only, tracked in schema_migrations
   src/
-    config.ts db.ts                           -- env config, pg pool, query helper
-    app.ts server.ts                          -- app wiring, security plugins, entry
+    config.ts db.ts coerce.ts                 -- env config, pg pool, pure coercion helpers
+    app.ts server.ts                          -- app wiring, security + OpenAPI, entry
     security.ts schemas.ts mappers.ts         -- headers, validation, DTO projection
     repo/listings.repo.ts                     -- all SQL (keyset, facets, filters)
     routes/                                   -- health, search, listing, makes
-  scripts/    seed.ts explain.ts make-sample.ts
-  test/       api.test.ts                     -- integration tests (Fastify inject)
-  docker-compose.yml  Dockerfile
+  scripts/    migrate.ts seed.ts explain.ts make-sample.ts
+  test/       unit.test.ts  api.test.ts       -- pure units + Fastify-inject integration
+  eslint.config.js  docker-compose.yml  Dockerfile  .dockerignore
 ```
+
+CI (`../.github/workflows/ci.yml`) lints, typechecks, migrates, seeds and tests
+both the crawler and this backend against a real Postgres service, and builds
+the Docker image.
 
 ## Known limitations / next steps
 

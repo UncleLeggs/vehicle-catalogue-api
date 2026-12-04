@@ -1,15 +1,11 @@
--- Luxauto reference schema.
+-- 0001_schema: the listing table.
 --
--- One wide, denormalised `listing` table. A classifieds catalogue is
--- read-almost-only and queried by many optional facets at once; a star schema
--- would add joins to every search for no write-side benefit at this scale.
--- Normalise later if/when sellers, makes or media grow their own lifecycles.
-
-BEGIN;
+-- One wide, denormalised table. A classifieds catalogue is read-almost-only and
+-- queried by many optional facets at once; a star schema would add joins to
+-- every search for no write-side benefit at this scale. Each migration runs in
+-- its own transaction (see scripts/migrate.ts), so no BEGIN/COMMIT here.
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;  -- trigram indexes for make/model typeahead
-
-DROP TABLE IF EXISTS listing CASCADE;
 
 CREATE TABLE listing (
     id                      bigint PRIMARY KEY,
@@ -47,8 +43,7 @@ CREATE TABLE listing (
     published_at            timestamptz,
 
     -- Seller. Private sellers' personal contact details are never stored
-    -- (see SECURITY.md F-1); the CHECK makes that an enforced invariant, not
-    -- a convention a future writer can quietly break.
+    -- (see ../SECURITY.md F-1); the CHECK makes that an enforced invariant.
     seller_type             text        NOT NULL CHECK (seller_type IN ('professional','private')),
     seller_id               bigint,
     garage_name             text,
@@ -71,8 +66,7 @@ CREATE TABLE listing (
 
     scraped_at              timestamptz,
 
-    -- Free-text search surface. Generated + STORED so reads never recompute it
-    -- and the GIN index in 02_indexes.sql can cover it directly.
+    -- Free-text search surface. Generated + STORED so reads never recompute it.
     search_vector           tsvector GENERATED ALWAYS AS (
         to_tsvector('simple',
             coalesce(make,'')         || ' ' ||
@@ -87,5 +81,3 @@ COMMENT ON TABLE  listing IS 'Vehicle classifieds, one row per public listing.';
 COMMENT ON COLUMN listing.price_eur IS 'NULL means price-on-request, not free.';
 COMMENT ON CONSTRAINT private_sellers_have_no_stored_contact ON listing IS
     'SECURITY.md F-1: private individuals'' phone/website are never persisted.';
-
-COMMIT;

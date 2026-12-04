@@ -1,5 +1,7 @@
 # luxauto crawler
 
+[![CI](https://github.com/UncleLeggs/luxauto-crawler/actions/workflows/ci.yml/badge.svg)](https://github.com/UncleLeggs/luxauto-crawler/actions/workflows/ci.yml)
+
 Collects every vehicle listing on [luxauto.lu](https://www.luxauto.lu) — a
 Luxembourg / Greater-Region vehicle marketplace — across all vehicle types and
 exports a clean **XLSX** workbook, with the raw **JSONL** kept as the machine-readable source.

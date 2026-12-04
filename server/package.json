@@ -8,22 +8,29 @@
   "scripts": {
     "dev": "node --watch src/server.ts",
     "start": "node src/server.ts",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "db:schema": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f sql/01_schema.sql -f sql/02_indexes.sql",
+    "db:migrate": "node scripts/migrate.ts",
     "db:seed": "node scripts/seed.ts",
+    "db:sample": "node scripts/make-sample.ts",
     "db:explain": "node scripts/explain.ts",
     "test": "node --test 'test/*.test.ts'",
-    "check": "tsc --noEmit && node --test 'test/*.test.ts'"
+    "check": "eslint . && tsc --noEmit && node --test 'test/*.test.ts'"
   },
   "dependencies": {
     "@fastify/helmet": "^13.0.0",
     "@fastify/rate-limit": "^11.0.0",
+    "@fastify/swagger": "^9.0.0",
+    "@fastify/swagger-ui": "^5.0.0",
     "fastify": "^5.0.0",
     "pg": "^8.13.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.0.0",
     "@types/node": "^22.10.0",
     "@types/pg": "^8.11.0",
-    "typescript": "^5.7.0"
+    "eslint": "^9.0.0",
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.0.0"
   }
 }

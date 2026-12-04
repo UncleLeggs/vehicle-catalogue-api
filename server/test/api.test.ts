@@ -100,11 +100,14 @@ test('contact is reachable only via the reveal endpoint', async (t) => {
 // --- F-3: rate limiting --------------------------------------------------------
 test('the contact reveal endpoint rate-limits (429)', async (t) => {
   if (guard(t)) return;
+  // Dedicated client IP so this test's burst does not consume the rate-limit
+  // budget other tests rely on (the limiter keys off the proxied client IP).
+  const headers = { 'x-forwarded-for': '198.51.100.7' };
   const n = config.rateLimit.contact + 3;
   let got429 = false;
   let first = 0;
   for (let i = 0; i < n; i++) {
-    const res = await app.inject({ url: `/v1/listings/${proId}/contact` });
+    const res = await app.inject({ url: `/v1/listings/${proId}/contact`, headers });
     if (i === 0) first = res.statusCode;
     if (res.statusCode === 429) got429 = true;
   }
@@ -137,4 +140,68 @@ test('keyset pagination returns a cursor and a distinct next page', async (t) =>
   const body2 = p2.json();
   const ids1 = new Set(body1.items.map((i: { id: number }) => i.id));
   for (const i of body2.items) assert.ok(!ids1.has(i.id), 'second page must not repeat first-page rows');
+});
+
+test('offset sort returns non-decreasing prices for price_asc', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: '/v1/listings?sort=price_asc&limit=20' });
+  assert.equal(res.json().paging.mode, 'offset');
+  const prices = res.json().items.map((i: { priceEur: number | null }) => i.priceEur).filter((p: number | null) => p !== null);
+  for (let i = 1; i < prices.length; i++) assert.ok(prices[i] >= prices[i - 1], 'prices must be ascending');
+});
+
+test('facets return a total and grouped counts', async (t) => {
+  if (guard(t)) return;
+  const f = (await app.inject({ url: '/v1/listings/facets' })).json();
+  assert.ok(typeof f.total === 'number' && f.total > 0);
+  assert.ok(Array.isArray(f.byMake) && f.byMake.length > 0);
+  assert.ok(typeof f.byMake[0].value === 'string' && f.byMake[0].count > 0);
+});
+
+test('count endpoint reflects a filter', async (t) => {
+  if (guard(t)) return;
+  const all = (await app.inject({ url: '/v1/listings/count' })).json().total;
+  const diesel = (await app.inject({ url: '/v1/listings/count?fuel=diesel' })).json().total;
+  assert.ok(diesel <= all, 'a filtered count cannot exceed the unfiltered total');
+});
+
+test('makes lists makes, and drills into models', async (t) => {
+  if (guard(t)) return;
+  const makes = (await app.inject({ url: '/v1/makes' })).json().makes;
+  assert.ok(Array.isArray(makes) && makes.length > 0);
+  const top = makes[0].value;
+  const models = (await app.inject({ url: `/v1/makes?make=${encodeURIComponent(top)}` })).json();
+  assert.equal(models.make, top);
+  assert.ok(Array.isArray(models.models));
+});
+
+test('search is cacheable; contact reveal is not', async (t) => {
+  if (guard(t)) return;
+  const search = await app.inject({ url: '/v1/listings?limit=1' });
+  assert.match(String(search.headers['cache-control']), /public/);
+  const contact = await app.inject({ url: `/v1/listings/${proId}/contact`, headers: { 'x-forwarded-for': '203.0.113.9' } });
+  assert.equal(contact.headers['cache-control'], 'no-store');
+});
+
+test('unknown listing id is a 404 with a clean body', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: '/v1/listings/999999999' });
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(res.json(), { error: 'Listing not found' });
+});
+
+test('readiness reports the database is reachable', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: '/ready' });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().status, 'ready');
+});
+
+test('OpenAPI spec is served and documents the search route', async (t) => {
+  if (guard(t)) return;
+  const res = await app.inject({ url: '/openapi.json' });
+  assert.equal(res.statusCode, 200);
+  const spec = res.json();
+  assert.ok(spec.openapi, 'has an openapi version');
+  assert.ok(spec.paths['/v1/listings'], 'documents /v1/listings');
 });
