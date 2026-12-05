@@ -3,7 +3,7 @@
 # types package (a file: dependency of both workspaces) is available.
 
 # ---- Stage 1: build the web client -------------------------------------------
-FROM node:24-alpine AS web
+FROM node:25-alpine AS web
 WORKDIR /app
 # @luxauto/shared is a file:../shared dependency of the web app.
 COPY shared/ ./shared/
@@ -16,7 +16,7 @@ RUN npm run build          # -> /app/web/dist
 # ---- Stage 2: runtime --------------------------------------------------------
 # Node 24 runs the TypeScript sources directly via native type-stripping, so the
 # server needs no build step; only the web client is prebuilt (above).
-FROM node:24-alpine AS runtime
+FROM node:25-alpine AS runtime
 WORKDIR /app
 
 # shared is a file: dependency of the server too (type-only at runtime, but npm
