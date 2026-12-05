@@ -38,9 +38,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # Run migrations, load the synthetic sample, then start the API.
-    command: >
-      sh -c "npm run db:migrate && npm run db:seed && npm start"
+    # Run migrations, load the synthetic sample, then start the API. Same script
+    # the image's CMD uses (exec form, so no shell-tokenisation surprises).
+    command: ["sh", "scripts/start.sh"]
 
 volumes:
   pgdata:

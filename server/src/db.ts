@@ -8,8 +8,20 @@ import { config } from './config.ts';
 // JSON. (Do NOT do this blindly for columns that can exceed 2^53.)
 pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v)));
 
+// TLS is off by default (local dev, CI, and Render's same-region *internal*
+// connection string are all plaintext). It turns on only when asked: DB_SSL=true,
+// or an sslmode/ssl flag in the URL -- which is what a managed Postgres reached
+// over its *external* URL (Render external, Neon, Supabase, RDS) requires.
+// rejectUnauthorized:false accepts those providers' managed cert chains.
+function wantsSsl(url: string): boolean {
+  if (process.env.DB_SSL === 'true') return true;
+  if (process.env.DB_SSL === 'false') return false;
+  return /[?&](sslmode=(require|verify-ca|verify-full)|ssl=true)\b/.test(url);
+}
+
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
+  ...(wantsSsl(config.databaseUrl) ? { ssl: { rejectUnauthorized: false } } : {}),
   max: 10,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 5_000,
