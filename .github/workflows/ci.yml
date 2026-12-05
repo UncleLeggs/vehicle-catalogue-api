@@ -16,7 +16,7 @@ jobs:
     name: Crawler (typecheck + tests)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # xmllint (libxml2-utils) is the oracle for the XLSX XML-validity test;
       # unzip is preinstalled on the runner.
       - run: sudo apt-get update && sudo apt-get install -y libxml2-utils
@@ -52,7 +52,7 @@ jobs:
     env:
       DATABASE_URL: postgres://luxauto:luxauto@localhost:5432/luxauto
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -73,7 +73,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -90,6 +90,6 @@ jobs:
     name: Docker image builds (API + web client)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build image
         run: docker build -t luxauto:ci .
