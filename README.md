@@ -1,6 +1,27 @@
-# luxauto crawler
+# Luxauto — vehicle-catalogue crawler + reference API
 
-[![CI](https://github.com/UncleLeggs/luxauto-crawler/actions/workflows/ci.yml/badge.svg)](https://github.com/UncleLeggs/luxauto-crawler/actions/workflows/ci.yml)
+[![CI](https://github.com/UncleLeggs/vehicle-catalogue-api/actions/workflows/ci.yml/badge.svg)](https://github.com/UncleLeggs/vehicle-catalogue-api/actions/workflows/ci.yml)
+
+**Live demo → https://luxauto-api.onrender.com/** — the reference API serving a
+React catalogue UI at `/`, interactive API docs at `/docs`, and a JSON API under
+`/v1`. All data is **synthetic**. *(Free tier: the first request after idle wakes
+in ~30 s.)*
+
+This repository is two pieces: a zero-dependency **crawler** for
+[luxauto.lu](https://www.luxauto.lu) (documented first, below), and a
+**reference backend** — a Fastify + PostgreSQL API typed end-to-end to a React
+client — that models how such a catalogue would be served. What the reference
+app demonstrates (see the **Reference app** section below):
+
+- **Keyset (cursor) pagination** on `(published_at, id)`, with composite / partial
+  / trigram indexes for faceted search that stays fast as the table grows.
+- **End-to-end type safety** — a single shared contract (`@luxauto/shared`) typed
+  across both the API and the React client, erased at runtime.
+- **Privacy-minimising contact flow** — seller numbers never appear in catalogue
+  payloads; they are revealed only through a dedicated, rate-limited endpoint.
+  See **[SECURITY.md](./SECURITY.md)** for the full safety posture.
+
+---
 
 Collects every vehicle listing on [luxauto.lu](https://www.luxauto.lu) — a
 Luxembourg / Greater-Region vehicle marketplace — across all vehicle types and
