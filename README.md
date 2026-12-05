@@ -114,6 +114,10 @@ contract:
   types its fetch layer with the same ones, so a change to any response shape is
   a compile error on **both** sides rather than a runtime surprise. Types only,
   so the server imports them with `import type` (erased at run time).
+- **`laravel-sketch/`** — the contact-privacy slice re-expressed in idiomatic
+  **Laravel 11 / PHP 8.3**, mapping the same F-1 decisions onto the framework
+  Luxauto runs. A focused learning artifact (syntax-linted, not a booted app),
+  honestly framed. See [`laravel-sketch/README.md`](laravel-sketch/README.md).
 
 ```bash
 # Local dev: API on :8080, web on :5173 (Vite proxies API calls through).
