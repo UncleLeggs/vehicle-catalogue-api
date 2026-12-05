@@ -28,10 +28,9 @@ services:
     # API (which also serves that client at /). See ./Dockerfile.
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    # The image's workdir is /app/server, so these run there. Migrate + seed the
-    # synthetic sample, then start. Migrations are idempotent; the seed reloads
-    # the small sample on each boot.
-    dockerCommand: sh -c "npm run db:migrate && npm run db:seed && npm start"
+    # No dockerCommand: the image's own CMD runs server/scripts/start.sh, which
+    # migrates + seeds the synthetic sample (idempotent) and then starts the API.
+    # (A compound `sh -c "a && b"` dockerCommand here failed with exit 127.)
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL

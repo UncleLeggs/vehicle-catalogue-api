@@ -40,7 +40,9 @@ ENV NODE_ENV=production
 EXPOSE 8080
 
 # Liveness probe using Node's built-in fetch (no curl in the base image).
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["npm", "start"]
+# Migrate + seed the synthetic sample (idempotent), then start the API. Kept in
+# a script so the sequence rides in the image's CMD, not a host command string.
+CMD ["sh", "scripts/start.sh"]
