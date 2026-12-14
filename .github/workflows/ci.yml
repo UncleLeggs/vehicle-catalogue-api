@@ -20,7 +20,7 @@ jobs:
       # xmllint (libxml2-utils) is the oracle for the XLSX XML-validity test;
       # unzip is preinstalled on the runner.
       - run: sudo apt-get update && sudo apt-get install -y libxml2-utils
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -53,7 +53,7 @@ jobs:
       DATABASE_URL: postgres://luxauto:luxauto@localhost:5432/luxauto
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -74,7 +74,7 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
