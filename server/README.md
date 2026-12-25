@@ -1,6 +1,6 @@
 # Luxauto reference backend
 
-[![CI](https://github.com/UncleLeggs/luxauto-crawler/actions/workflows/ci.yml/badge.svg)](https://github.com/UncleLeggs/luxauto-crawler/actions/workflows/ci.yml)
+[![CI](https://github.com/UncleLeggs/vehicle-catalogue-api/actions/workflows/ci.yml/badge.svg)](https://github.com/UncleLeggs/vehicle-catalogue-api/actions/workflows/ci.yml)
 
 A small, production-shaped backend for a Luxauto-style vehicle marketplace,
 built as a companion to the crawler in the parent repo. It exists to show two
